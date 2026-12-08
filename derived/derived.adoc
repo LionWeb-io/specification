@@ -1,0 +1,256 @@
+= Derived Models
+
+This document compiles the decisions taken in the
+https://github.com/LionWeb-io/specification/issues?q=is%3Aissue+state%3Aopen+label%3Aderived[open issues labeled `derived`]
+into a single specification-style document.
+Each decision cites its source issue.
+Issues that were discussed but have no decision yet are listed in <<open-issues>>.
+
+== Terminology
+
+Source: https://github.com/LionWeb-io/specification/issues/556[#556],
+https://github.com/LionWeb-io/specification/issues/263[#263]
+
+* *original node*: a node in an _original model_, i.e. a model authored by the user (e.g. a `JavaMethod`).
+* *derived node*: a _computed node_ that directly relates to one or more _base nodes_ (e.g. a `ListType`).
+* *computed node*: any node in a derived model — either a derived node or a direct or indirect child of a derived node. Computed nodes can be recreated from the original model.
+* *base node*: the node a derived node is based on. A base node can be an original node or another derived node.
+* *base partition*: a partition node that a _derived partition_ is based on.
+* *derived partition*: a partition node that contains computed nodes.
+* *derivation processor*: a processor that creates derived partitions and/or computed nodes.
+* *derivation specifier* (formerly called _ava_): a semantic grouping of related derived nodes, consisting of a *kind* and a *flavor*
+  (see <<identifying-derivations>>). Examples: `typesystem`/`java`, `validation`/`importFromJira`.
+
+== Fundamental decisions
+
+=== Derived models are an integral part of LionWeb
+
+Source: https://github.com/LionWeb-io/specification/issues/552[#552]
+
+* Any part of LionWeb can be changed if needed to support derived models.
+* A client that does not care about derived models MUST at least be able to ignore such changes.
+
+=== Derived nodes are regular nodes
+
+Source: https://github.com/LionWeb-io/specification/issues/254[#254]
+
+Derived nodes are regular nodes, with all the characteristics of nodes in original models. Specifically, they:
+
+* MUST have a node id unique within the whole repository.
+* Can have properties, references, annotations, and containments.
+* MUST be (directly or indirectly) contained in a partition.
+* Are specified by a classifier; their features MUST adhere to the specification in the classifier.
+* MUST uphold all constraints like parent/child symmetry, known child nodes, and the strict tree (no containment loops).
+* A derived node can itself be the base of another derived node.
+
+=== Arbitrary languages can be used in derived models
+
+Source: https://github.com/LionWeb-io/specification/issues/542[#542] (Decision: agreed),
+https://github.com/LionWeb-io/specification/issues/255[#255]
+
+Derived nodes MUST NOT be required to instantiate a language specifically designed for being derived
+(e.g. they MUST NOT have to implement an `IDerived` interface).
+Derivation and language are orthogonal concerns.
+Consequently, a derived model can freely mix nodes of derived and original classifiers.
+
+=== Derived nodes always have at least one base node
+
+Source: https://github.com/LionWeb-io/specification/issues/558[#558]
+
+A node without a base node is not a derivation. For grouping nodes that reference zero or more
+"base" nodes in other partitions, annotations or additional regular partitions with references
+are the generic mechanism.
+
+=== Derivation loops are disallowed
+
+Source: https://github.com/LionWeb-io/specification/issues/253[#253]
+
+Derivation loops (e.g. `A.base = B; B.base = A`, directly or transitively) are disallowed,
+as they violate the prime directive of derived models: a derived model must be recreatable
+from an original model.
+
+=== Derived models are not operation calls in disguise
+
+Source: https://github.com/LionWeb-io/specification/issues/250[#250]
+
+* It MUST always be possible to pre-calculate derivations; not doing so is only a
+  processing-time-vs.-memory tradeoff.
+* Derivations MUST NOT have parameters (that would just be remote procedure calls in disguise).
+* If a processor wants to provide several alternative answers, it returns more than one
+  derived node for the same base node, marked appropriately
+  (e.g. via interfaces `IRedType`/`IBlueType` or an enum property).
+* Explicit calls to processors (e.g. a non-cached interpreter or a generator) may exist,
+  but they do not produce derived models.
+
+=== Access to derived models is by language
+
+Source: https://github.com/LionWeb-io/specification/issues/173[#173]
+
+Derived models are identified and accessed by means of their _language_
+(e.g. the `LionWeb-validation` language of #176), not via a dedicated `/lionweb/derived/...` API.
+The languages for _validation_ (#176), _scoping_ (#177), and _typesystem_ (#178) are
+_reporting_ languages passed through the regular APIs: they describe the _result_ of a computation
+(e.g. issues, scopes, calculated types), not the rules how to compute it.
+
+== Base nodes
+
+=== A derived node can have more than one base node
+
+Source: https://github.com/LionWeb-io/specification/issues/256[#256] (Decision)
+
+A derived node can relate to one or more base nodes
+(e.g. a "duplicate name" validation pointing at all equally named nodes,
+or an inferred type based on several nodes). Not much more effort than a single base node.
+
+=== Relating derived nodes to base nodes in serialization
+
+Source: https://github.com/LionWeb-io/specification/issues/181[#181] (Decision: Option D)
+
+The relation is expressed as a dedicated field on the _derived_ node in the serialization format
+(`derivedFor`-style; concretely `baseReferences`, see <<serialization>>).
+Because several base nodes are allowed, the field is an array.
+
+== Partitions
+
+=== Derived nodes live in dedicated derived partitions
+
+Source: https://github.com/LionWeb-io/specification/issues/243[#243] (Decision: Option Dx)
+
+Derived nodes are contained in a _derived partition_ that relates to one derivation specifier
+and one or more base partitions. This is an _n:m_ relationship between base partitions and
+derived partitions. Derived nodes are NOT owned by their base node, are NOT partitions
+themselves, and do NOT live without a partition.
+
+=== Marking a partition as derived
+
+Source: https://github.com/LionWeb-io/specification/issues/550[#550] (Decision: Option C)
+
+A partition is marked as derived — and which derivation specifier it contains — in the
+serialization format (see <<serialization>>), via the optional `derivedPartition` member.
+
+== Identifying derivations
+
+Source: https://github.com/LionWeb-io/specification/issues/244[#244] (Decision: Option E)
+
+A derivation is identified by an arbitrary identifier with two parts: a *kind* (category) plus
+a *flavor*. Some kinds are pre-defined, e.g. Types, Scopes, Validation.
+Examples: `typesystem`, `typesystem`/`java`, `validation`, `validation`/`importFromJira`,
+`validation`/`builtin`.
+
+== Serialization
+
+Source: https://github.com/LionWeb-io/specification/issues/553[#553],
+https://github.com/LionWeb-io/specification/issues/554[#554],
+https://github.com/LionWeb-io/specification/issues/555[#555]
+
+The simplest possible approach adds two optional members to the node serialization
+(`SerializedNode`); no protocol messages are added or changed:
+
+* Any client can create derived partitions and/or derived nodes by any of the regular means,
+  just sending the additional members. The serialization carries all required information.
+
+=== Derived partition
+
+A derived partition node has an additional optional member `derivedPartition`:
+
+[source,json]
+----
+"derivedPartition": {
+  "basePartitions": [ "c1" ],
+  "specifier": { "kind": "typesystem", "flavor": "java" }
+}
+----
+
+* `derivedPartition` MUST NOT be empty (`{}`). If a partition is not a derived partition,
+  `derivedPartition` MUST be omitted.
+* `basePartitions` MUST NOT be empty (`[]`). It contains the ids of the partitions this
+  partition's content is derived from. Unknown node ids CAN occur
+  (e.g. if a processor has not updated its derivations yet after a base partition was deleted).
+* `specifier` MUST NOT be empty and MUST contain `kind` and `flavor`; both MUST be valid
+  identifiers and MUST NOT be `null`.
+* `basePartitions` SHOULD only contain ids of partitions that host nodes mentioned as base
+  nodes in this derived partition.
+
+=== Derived node
+
+A derived node has an additional optional member `baseReferences`, an array of node ids of the
+base nodes this node is derived from:
+
+[source,json]
+----
+"baseReferences": [ "b1" ]
+----
+
+* `baseReferences` MUST NOT be empty (`[]`) when present; it SHOULD be omitted if not used.
+* Unknown node ids CAN occur in `baseReferences` (same rationale as above).
+* All nodes listed in `baseReferences` MUST be descendants of the partitions listed as
+  `basePartitions` in this derived node's partition.
+
+NOTE: The field name `baseReferences` is under discussion, because "reference" has a defined
+meaning in LionWeb and this member is not a reference (#555).
+
+== Processors
+
+=== Processors use the regular APIs
+
+Source: https://github.com/LionWeb-io/specification/issues/261[#261] (Decision)
+
+Derivation processors store, update, and delete their derived nodes using the same regular
+Bulk and Delta APIs as any other client. No special processor API exists.
+
+=== Processors maintain their derived nodes and partitions
+
+Source: https://github.com/LionWeb-io/specification/issues/551[#551] (Decision for working assumption: Option A),
+https://github.com/LionWeb-io/specification/issues/262[#262]
+
+The processor that created a derived node/partition is responsible for all its lifecycle events:
+creation, update, and reacting to deletion or moving of base nodes or base partitions
+(the repository can only delete and treat it as a new creation). The repository handles derived
+partitions the same as all other partitions and does not cascade deletes.
+
+=== Modification of derived nodes
+
+Source: https://github.com/LionWeb-io/specification/issues/245[#245] (Decision)
+
+We do not prevent any changes by anybody in derived models, but we discourage anybody from
+changing them besides the processor that created the derived model. Enforcing this
+(e.g. via client ids) is optional and not part of the API.
+
+== Discovery
+
+=== Knowing which derived models are available
+
+Source: https://github.com/LionWeb-io/specification/issues/257[#257] (Decision)
+
+A client iterates through all partitions and checks which derivation specifiers (avas) it can
+make sense of — most extreme version: ask for all partitions and check which ones the client
+feels responsible for. A dedicated API for this might be added later.
+
+== Deferred decisions ("not for now")
+
+These were explicitly deferred in line with the simplest-possible approach of #553;
+they might be added later:
+
+* https://github.com/LionWeb-io/specification/issues/557[#557]: No dedicated `DerivationAdded`
+  event for newly created derived nodes (deletion is covered by `ChildDeleted` in the derived
+  partition's scope). Decision: not needed for now.
+* https://github.com/LionWeb-io/specification/issues/559[#559]: No additional filter parameters
+  (`includeOriginal`/`includeDerived`, `includedAvas`, `basePartitions`) on partition-listing
+  messages (bulk `listPartitions`; delta `SubscribeToChangingPartitions`,
+  `InformAboutChangingPartitions`, `ListPartitions`, `ListAndSubscribePartitions`).
+  Decision: not needed for now.
+* https://github.com/LionWeb-io/specification/issues/560[#560]: Derivation specifiers are not
+  part of the subscription scope (the repository does not auto-subscribe clients to derived
+  partitions of subscribed base partitions). Decision: not for now.
+
+[[open-issues]]
+== Issues discussed without a decision yet
+
+* https://github.com/LionWeb-io/specification/issues/246[#246]: How a processor updates its derived nodes.
+* https://github.com/LionWeb-io/specification/issues/247[#247]: How a client can reset derivations.
+* https://github.com/LionWeb-io/specification/issues/248[#248]: Consistency and completeness guarantees of derived models (extensively discussed; no decision).
+* https://github.com/LionWeb-io/specification/issues/249[#249]: Whether derived nodes that are not stored in the repository are supported.
+* https://github.com/LionWeb-io/specification/issues/543[#543]: Minimum requirements for derived models (requirements collected; no decision).
+* https://github.com/LionWeb-io/specification/issues/544[#544]: How to handle language evolution in derived models (empty).
+* https://github.com/LionWeb-io/specification/issues/549[#549]: Final name for the _ava_ concept (votes collected; _derivation specifier_ with `kind`/`flavor` is the working term per #556).
+* https://github.com/LionWeb-io/specification/issues/251[#251]: List of potentially useful derived models (validation, types, scopes, inverse references, external information) and usage scenarios.
