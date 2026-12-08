@@ -22,17 +22,25 @@ Issues that were discussed but for we deferred making a decision are listed in <
 
 We define the following terms for (the context of) derived models:
 
-* *original node*: a node in an _original model_, i.e. a model authored by the user — e.g. a `JavaMethod`.
-* *derived model*: a model – i.e.: a collection of partitions – that’s derived from either an original model or another derived model.
-* *computed node*: any node in a derived model — either a derived node or a direct or indirect child of a derived node.
-* *derived node*: a _computed node_ that is directly derived from (or directly relates to) one or more _base nodes_ — e.g. a `ListType`.
-* *base node*: the node a derived node is based on.
+Original node::
+A node in an _original model_, i.e. a model authored by the user — e.g., a `JavaMethod`.
+Derived model::
+A model – i.e.: a collection of partitions – that's derived from either an original model or another derived model.
+Computed node::
+Any node in a derived model — either a derived node or a direct or indirect child of a derived node.
+Derived node::
+A _computed node_ that is directly derived from (or directly relates to) one or more _base nodes_ — e.g. a `ListType`.
+Base node::
+The node a derived node is based on.
 A base node can be an original node or a node in another derived model.
-* *derived partition*: a partition node that contains computed nodes.
-* *base partition*: a partition node that a _derived partition_ is based on.
-* *derivation processor*: a processor that creates derived partitions and/or computed nodes.
-* *derivation specifier* (formerly called _ava_): a semantic grouping of related derived nodes, consisting of a *kind* and a *flavor* — see <<identifying-derivations>>.
-Examples: `typesystem`/`java`, `validation`/`importFromJira`.
+Derived partition::
+A partition node that contains computed nodes.
+Base partition::
+A partition node that a _derived partition_ is based on.
+Derivation processor::
+A processor that creates derived partitions and/or computed nodes.
+Derivation specifier (formerly called _ava_)::
+A semantic grouping of related derived nodes, consisting of a *kind* and a *flavor* — see <<identifying-derivations>>.
 
 (Note that these terms exhibit a modest amount of circularity.)
 
