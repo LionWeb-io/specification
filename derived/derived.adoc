@@ -6,12 +6,13 @@ include::../shared/issue-footnotes.adoc[]
 :toclevels: 3
 :sectnumlevels: 1
 :sectnums:
-:!figure-caption:
+:!figure-caption:wd
 
 .Status of this document
 ****
 This document was compiled from the decisions taken in the https://github.com/LionWeb-io/specification/issues?q=is%3Aissue+state%3Aopen+label%3Aderived[open issues labeled `derived`].
-Each decision cites its source issue through a footnote, in the same way as in the link:../delta/delta-api.adoc[Delta API specification].
+Each decision sits – for now – in its own subsection, and cites its source issues through footnotes, in the same way as in the link:../delta/delta-api.adoc[Delta API specification].
+
 Issues that were discussed but have no decision yet are listed in <<open-issues>>.
 Issues that were discussed but for we deferred making a decision are listed in <<deferred-decisions>>.
 ****
@@ -26,7 +27,7 @@ We define the following terms for (the context of) derived models:
 * *computed node*: any node in a derived model — either a derived node or a direct or indirect child of a derived node.
 * *derived node*: a _computed node_ that is directly derived from (or directly relates to) one or more _base nodes_ — e.g. a `ListType`.
 * *base node*: the node a derived node is based on.
-A base node can be an original node or another derived node.
+A base node can be an original node or a node in another derived model.
 * *derived partition*: a partition node that contains computed nodes.
 * *base partition*: a partition node that a _derived partition_ is based on.
 * *derivation processor*: a processor that creates derived partitions and/or computed nodes.
@@ -46,6 +47,15 @@ The following subsections detail the decisions we’ve made.
 (Also see .)
 * A client that does not care about derived models MUST at least be able to ignore such changes.
 
+
+=== Derived models are not operation calls in disguise{fn-org250}
+
+* It MUST always be possible to pre-calculate derivations — not doing so is only a tradeoff between processing time versus memory consumption.
+* Derivations MUST NOT have parameters — that would just be remote procedure calls in disguise.
+* If a processor wants to provide several alternative answers, it returns more than one derived node for the same base node, marked appropriately — e.g., via interfaces `IRedType`/`IBlueType` or an enum property.
+* Explicit calls to processors – e.g., a non-cached interpreter or a generator – may exist, but they do not produce derived models.
+
+
 === Computed nodes are regular nodes{fn-org254}
 
 Computed – and specifically derived nodes – nodes are regular nodes, with all the same characteristics of nodes in original models.
@@ -58,6 +68,7 @@ Computed – and specifically derived nodes – nodes are regular nodes, with al
 // * MUST uphold all constraints like parent/child symmetry, known child nodes, and the strict tree (no containment loops).
 // * A derived node can itself be the base of another derived node.
 
+
 === Arbitrary languages can be used in derived models{fn-org542}{fn-org255}
 
 Derived nodes MUST NOT be required to instantiate a language specifically designed for being derived.
@@ -65,30 +76,10 @@ Specifically, they MUST NOT have to implement an `IDerived` interface.
 Derivation and language are orthogonal concerns.
 Consequently, a derived model can freely mix nodes of derived and original classifiers.
 
+
 === Derived nodes always have at least one base node{fn-org558}
 
 A node without a base node is not a derivation.
-For grouping nodes that reference zero or more  “base” nodes in other partitions, annotations or additional regular partitions with references are the generic mechanism.
-
-=== Derivation loops are disallowed{fn-org253}
-
-Derivation loops (e.g. `A.base = B; B.base = A`, directly or transitively) are disallowed.
-
-=== Derived models are not operation calls in disguise{fn-org250}
-
-* It MUST always be possible to pre-calculate derivations — not doing so is only a processing-time-vs.-memory tradeoff.
-* Derivations MUST NOT have parameters — that would just be remote procedure calls in disguise.
-* If a processor wants to provide several alternative answers, it returns more than one derived node for the same base node, marked appropriately
-— e.g. via interfaces `IRedType`/`IBlueType` or an enum property.
-* Explicit calls to processors – e.g. a non-cached interpreter or a generator – may exist, but they do not produce derived models.
-
-=== Access to derived models is by language{fn-org173}
-
-Derived models are identified and accessed by means of their _language_
-(e.g. the `LionWeb-validation` language of #176), not via a dedicated `/lionweb/derived/...` API.
-The languages for _validation_ (#176), _scoping_ (#177), and _typesystem_ (#178) are
-_reporting_ languages passed through the regular APIs: they describe the _result_ of a computation
-(e.g. issues, scopes, calculated types), not the rules how to compute it.
 
 
 === A derived node can have more than one base node{fn-org256}
@@ -99,6 +90,11 @@ The pathological examples are:
 
 * A "duplicate name" validation issue pointing at all equally named nodes.
 * An inferred type based on several nodes.
+
+
+=== Derivation loops are disallowed{fn-org253}
+
+Derivation loops – e.g., `B in A.baseReferences; A in B.baseReferences` – are disallowed, either directly or transitively.
 
 
 === Relating derived nodes to base nodes in serialization{fn-org181}
@@ -129,6 +125,7 @@ Examples: `typesystem`, `typesystem`/`java`, `validation`, `validation`/`importF
 *Note:* the exact names for these parts is still subject to a vote{fn-org549} — see https://lionweb.slack.com/archives/C05737CGZDE/p1796374327108229[major vote], and https://lionweb.slack.com/archives/C05737CGZDE/p1796374354166069[minor vote].
 
 
+[[serialization]]
 === Serialization{fn-org553}{fn-org554}{fn-org555}
 
 The simplest possible approach adds two optional members to the node serialization (`SerializedNode`).
@@ -143,19 +140,18 @@ A derived partition node has an additional optional member `derivedPartition`:
 
 [source,json]
 ----
-"derivedPartition": {
-  "basePartitions": [ "c1" ],
-  "specifier": { "kind": "typesystem", "flavor": "java" }
+"derivedPartition": { <1>
+  "basePartitions": [ "c1" ], <2>
+  "specifier": { "kind": "typesystem", "flavor": "java" } <3>
 }
 ----
-
-* `derivedPartition` MUST NOT be empty (`{}`).
+<1> `derivedPartition` MUST NOT be empty (`{}`).
 If a partition is not a derived partition, `derivedPartition` MUST be omitted.
-* `basePartitions` MUST NOT be empty (`[]`).
+<2> `basePartitions` MUST NOT be empty (`[]`).
 It contains the ids of the partitions this partition’s content is derived from.
-Unknown node ids CAN occur (e.g. if a processor has not updated its derivations yet after a base partition was deleted).
-* `specifier` MUST NOT be empty and MUST contain `kind` and `flavor` — both MUST be valid identifiers and MUST NOT be `null`.
-* `basePartitions` SHOULD only contain ids of partitions that host nodes mentioned as base nodes in this derived partition.
+It SHOULD only contain ids of partitions that host nodes mentioned as base nodes in this derived partition.
+Unknown node ids CAN occur — e.g., if a processor has not updated its derivations yet after a base partition was deleted.
+<3> `specifier` MUST NOT be empty and MUST contain `kind` and `flavor` — both MUST be valid identifiers and MUST NOT be `null`.
 
 
 ==== Derived node
@@ -171,8 +167,7 @@ A derived node has an additional optional member `baseReferences`, an array of n
 * Unknown node ids CAN occur in `baseReferences` — same rationale as above.
 * All nodes listed in `baseReferences` MUST be descendants of the partitions listed as `basePartitions` in this derived node’s partition.
 
-NOTE: The field name `baseReferences` is under discussion, because “reference” has a defined
-meaning in LionWeb and this member is not a reference (#555).
+NOTE: The field name `baseReferences` is under discussion{fn-org555}, because “reference” has a defined meaning in LionWeb and this member is not a reference.
 
 
 === Processors use the regular APIs{fn-org261}
@@ -186,6 +181,7 @@ No special processor API exists.
 The processor that created a computed node/derived partition is responsible for all its lifecycle events:
 creation, update, and reacting to deletion or moving of base nodes or base partitions — the repository can only delete and treat it as a new creation.
 The repository handles derived  partitions the same as all other partitions and does not cascade deletes.
+
 
 === Modification of computed nodes{fn-org245}
 
