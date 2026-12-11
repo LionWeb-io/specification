@@ -1,0 +1,266 @@
+include::../shared/issue-footnotes.adoc[]
+
+[derived-models]
+= Derived Models
+:toc: right
+:toclevels: 3
+:sectnumlevels: 1
+:sectnums:
+:!figure-caption:wd
+
+.Status of this document
+****
+This document was compiled from the decisions taken in the https://github.com/LionWeb-io/specification/issues?q=is%3Aissue+state%3Aopen+label%3Aderived[open issues labeled `derived`].
+Each decision sits – for now – in its own subsection, and cites its source issues through footnotes, in the same way as in the link:../delta/delta-api.adoc[Delta API specification].
+
+Issues that were discussed but have no decision yet are listed in <<open-issues>>.
+Issues that were discussed but for we deferred making a decision are listed in <<deferred-decisions>>.
+****
+
+
+== Terminology{fn-org556}{fn-org263}
+
+We define the following terms for (the context of) derived models:
+
+Original node::
+A node in an _original model_, i.e. a model authored by the user — e.g., a `JavaMethod`.
+Derived model::
+A model – i.e.: a collection of partitions – that's derived from either an original model or another derived model.
+Computed node::
+Any node in a derived model — either a derived node or a direct or indirect child of a derived node.
+Derived node::
+A _computed node_ that is directly derived from (or directly relates to) one or more _base nodes_ — e.g. a `ListType`.
+Base node::
+The node a derived node is based on.
+A base node can be an original node or a node in another derived model.
+Derived partition::
+A partition node that contains computed nodes.
+Base partition::
+A partition node that a _derived partition_ is based on.
+Derivation::
+The act of deriving a derived model – in the form of derived partitions – from one or more base models, and possibly keeping that updated under changes of the base models.
+Derivation processor::
+A processor that creates – and possibly updates when the base models change – derived partitions, and/or computed nodes.
+Derivation specifier::
+A semantic grouping of related derived nodes, consisting of a *kind* and a *flavor* — see <<identifying-derivations>>.
+
+(Note that these terms exhibit a modest amount of circularity.)
+
+
+== Decisions made
+
+The following subsections detail the decisions we’ve made.
+
+=== Derived models are an integral part of LionWeb{fn-org552}
+
+* Any part of LionWeb can be changed if needed to support derived models.
+(Also see .)
+* A client that does not care about derived models MUST at least be able to ignore such changes.
+
+
+=== Derived models are not operation calls in disguise{fn-org250}
+
+* It MUST always be possible to pre-calculate derivations — not doing so is only a tradeoff between processing time versus memory consumption.
+* Derivations MUST NOT have parameters — that would just be remote procedure calls in disguise.
+* If a processor wants to provide several alternative answers, it returns more than one derived node for the same base node, marked appropriately — e.g., via interfaces `IRedType`/`IBlueType` or an enum property.
+* Explicit calls to processors – e.g., a non-cached interpreter or a generator – may exist, but they do not produce derived models.
+
+
+=== Computed nodes are regular nodes{fn-org254}
+
+Computed – and specifically derived nodes – nodes are regular nodes, with all the same characteristics of nodes in original models.
+// Specifically, they:
+//
+// * MUST have a node id unique within the whole repository.
+// * Can have properties, references, containments, and annotations.
+// * MUST be (directly or indirectly) contained in a partition.
+// * Are specified by a classifier, and their features MUST adhere to the specification in the classifier.
+// * MUST uphold all constraints like parent/child symmetry, known child nodes, and the strict tree (no containment loops).
+// * A derived node can itself be the base of another derived node.
+// TODO  just put in a reference to an earlier specification instead
+
+=== Arbitrary languages can be used in derived models{fn-org542}{fn-org255}
+
+Derived nodes MUST NOT be required to instantiate a language specifically designed for being derived.
+Specifically, they MUST NOT have to implement an `IDerived` interface.
+Derivation and language are orthogonal concerns.
+Consequently, a derived model can freely mix nodes of derived and original classifiers.
+
+
+=== Derived nodes always have at least one base node{fn-org558}
+
+A node without a base node is not a derivation.
+
+
+=== A derived node can have more than one base node{fn-org256}
+
+A derived node can relate to one or more base nodes.
+Not much more effort than a single base node.
+The pathological examples are:
+
+* A "duplicate name" validation issue pointing at all equally named nodes.
+* An inferred type based on several nodes.
+
+
+=== Derivation loops are discouraged{fn-org253}
+
+An example of a direct derivation loop is `B in A.derivedFrom; A in B.derivedFrom`, but they can also be transitive.
+Derivation loops are discouraged, but we don’t prevent them.
+Rationale:
+
+* Loops create headaches, but are hard to check
+* Could be a DoS attack vector
+
+
+=== Relating derived nodes to base nodes in serialization{fn-org181}
+
+The relation is expressed as a dedicated field on the _derived_ node in the serialization format — concretely `derivedFrom`, see <<serialization>>.
+Because several base nodes are allowed, the field is an array.
+
+
+=== Computed nodes live in dedicated derived partitions{fn-org243}
+
+Computed nodes are contained in a _derived partition_ that relates to one derivation specifier and one or more base partitions.
+This is an _n:m_ relationship between base partitions and derived partitions.
+Derived nodes are NOT owned by their base node, are NOT partitions themselves, and do NOT live without a partition.
+
+
+=== Marking a partition as derived{fn-org550}
+
+A partition is marked as derived – and which derivation specifier it contains – in the serialization format (see <<serialization>>), via the optional `derivedPartition` member.
+
+
+[[identifying-derivations]]
+=== Identifying derivations{fn-org244}
+
+A derivation is identified by an arbitrary identifier with two parts: a *kind* (category) plus a *flavor*.{fn-org549}
+Some kinds are pre-defined, e.g. Types, Scopes, Validation.
+Examples: `typesystem`, `typesystem`/`java`, `validation`, `validation`/`importFromJira`, `validation`/`builtin`.
+
+
+[[serialization]]
+=== Serialization{fn-org553}{fn-org554}{fn-org555}
+
+The simplest possible approach adds two optional members to the node serialization (`SerializedNode`).
+No protocol messages are added or changed.
+Any client can create derived partitions and/or computed nodes by any of the regular means, just sending the additional members.
+The serialization carries all required information.
+
+
+==== Derived partition
+
+A derived partition node has an additional optional member `derivedPartition`:
+
+[source,json]
+----
+"derivedPartition": { <1>
+  "basePartitions": [ "c1" ], <2>
+  "derivation": { "kind": "typesystem", "flavor": "java" } <3>
+}
+----
+<1> `derivedPartition` MUST NOT be empty (`{}`).
+If a partition is not a derived partition, `derivedPartition` MUST be omitted.
+<2> `basePartitions` MUST NOT be empty (`[]`).
+It contains the ids of the partitions this partition’s content is derived from.
+It SHOULD only contain ids of partitions that host nodes mentioned as base nodes in this derived partition.
+Unknown node ids CAN occur — e.g., if a processor has not updated its derivations yet after a base partition was deleted.
+<3> `derivation` MUST NOT be empty and MUST contain `kind` and `flavor` — both MUST be valid identifiers (and subsequently MUST NOT be `null`, or the empty string, etc.).
+
+
+==== Derived node
+
+A derived node has an additional optional member `derivedFrom`, an array of node ids of the base nodes this node is derived from:
+
+[source,json]
+----
+"derivedFrom": [ "b1" ]
+----
+
+* `baseReferences` SHOULD be omitted if not used; otherwise it MUST have empty value (`[]`) if empty.
+* Unknown node ids CAN occur in `baseReferences` array — e.g., if a processor didn't update its derivations yet after the base node has been deleted.
+* All nodes listed in `baseReferences` MUST be descendants of the partitions listed as basePartitions in this derived node's partition.
+
+
+=== Processors use the regular APIs{fn-org261}
+
+Derivation processors store, update, and delete their computed nodes using the same regular Bulk and Delta APIs as any other client.
+No special processor API exists.
+
+
+=== Processors maintain their computed nodes and partitions{fn-org551}{fn-org262}
+
+The processor that created a computed node/derived partition is responsible for all its lifecycle events:
+creation, update, and reacting to deletion or moving of base nodes or base partitions — the repository can only delete and treat it as a new creation.
+The repository handles derived  partitions the same as all other partitions and does not cascade deletes.
+
+
+=== Modification of computed nodes{fn-org245}
+
+We do not prevent any changes by anybody in derived models, but we discourage anybody from changing them besides the processor that created the derived model.
+Enforcing this – e.g. via client ids – is optional and not part of the API.
+
+
+=== Knowing which derived models are available{fn-org257} (discovery)
+
+A client iterates through all partitions and checks which <<identifying-derivations, derivation specifiers>> it can make sense of.
+The most extreme version of this would be: ask for all partitions and check which ones the client feels responsible for.
+A dedicated API for this might be added later.
+
+
+=== All derived nodes need to be stored in the repository{fn-org249}
+
+Any derivation processor needs to store its result in the repository, and the repository answers all requests for derivations directly.
+
+Pro:
+
+* Simple architecture
+* Single point of synchronization
+
+Con:
+
+* Additional storage costs
+* Potentially high change rate in the repository, with accompanying concurrency issues
+
+
+=== How to reset a derivation as a client{fn-org247}
+
+Any client can delete computed nodes{fn-org245} — this implicitly triggers the appropriate processor.
+The client can just delete derived partitions{fn-org253}, e.g. using an explicit bulk API command.
+
+Pro:
+
+* Integrated in other APIs
+
+Con:
+
+* Very implicit
+
+
+=== How to update a derivation as a processor{fn-org246}
+
+A derivation processor updates a derived model through regular APIs — either bulk or delta.
+
+
+[[deferred-decisions]]
+== Deferred decisions ("not for now")
+
+These were explicitly deferred in line with the simplest-possible approach of #553{fn-org553}, and might be added later:
+
+* No dedicated `DerivationAdded` event for newly created derived nodes.{fn-org557}
+Deletion is covered by `ChildDeleted` in the derived partition’s scope.
+Decision: *not needed for now*.
+
+* No additional filter parameters (`includeOriginal`/`includeDerived`, `includedAvas`, `basePartitions`) on partition-listing messages (bulk `listPartitions`; delta `SubscribeToChangingPartitions`, `InformAboutChangingPartitions`, `ListPartitions`, `ListAndSubscribePartitions`).{fn-org559}
+Decision: *not needed for now*.
+
+* <<identifying-derivations, Derivation specifiers>> are not part of the subscription scope: the repository does not auto-subscribe clients to derived partitions of subscribed base partitions.{fn-org560}
+Decision: *not for now*.
+
+
+[[open-issues]]
+== Issues discussed without a decision yet
+
+* Consistency and completeness guarantees of derived models (extensively discussed; no decision).{fn-org248}
+* Minimum requirements for derived models (requirements collected; no decision).{fn-org543}
+* List of potentially useful derived models (validation, types, scopes, inverse references, external information) and usage scenarios.{fn-org251}
+
